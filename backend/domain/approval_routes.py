@@ -1,5 +1,5 @@
-"""Expose alignment jobs and final cue-sheet acceptance."""
-from fastapi import APIRouter, Depends
+"""Expose alignment jobs, on-site calibrations and final cue-sheet acceptance."""
+from fastapi import APIRouter, Depends, Response
 
 from core.access import allow
 from core.db import transaction
@@ -18,6 +18,22 @@ def align(code: str, _actor=Depends(allow("operator", "admin"))):
 def result(code: str, _actor=Depends(allow())):
     with transaction() as conn:
         return approvals.result(conn, code)
+
+
+@router.post("/replays/{code}/calibration", status_code=201)
+def calibrate(code: str, form: approvals.CalibrationForm, response: Response,
+              actor=Depends(allow("operator", "admin"))):
+    with transaction() as conn:
+        accepted = approvals.submit_calibration(conn, code, form, actor["username"])
+    if accepted["duplicate"]:
+        response.status_code = 200
+    return accepted
+
+
+@router.get("/replays/{code}/calibration")
+def inspect_calibration(code: str, _actor=Depends(allow())):
+    with transaction() as conn:
+        return approvals.calibration(conn, code)
 
 
 @router.post("/stage-runs/{code}/cues/{cue_code}/{revision}/approval", status_code=201)
